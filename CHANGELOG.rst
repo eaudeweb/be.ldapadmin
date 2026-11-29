@@ -1,5 +1,10 @@
 1.8 (unreleased)
 ----------------
+* Restore renamed organisations when a disabled user is enabled [dumitval]
+* Update the organisation attribute of the members when an organisation is
+  renamed [dumitval]
+* Fix editing a user failing when the user's organisation attribute does not
+  list an organisation that has the user as member [dumitval]
 * Fix the account changelog merging separate operations in one row
   [dumitval]
 * Fix the organisation page failing when a change log author is not an LDAP

@@ -380,7 +380,8 @@ class DisableEnableTest(AgentTestBase):
                          ['places-bank'])
         self.assertEqual(record['data']['roles_owner'], ['places'])
 
-    def enable(self, data, restore_roles, existing=(PLACES_DN, BANK_DN)):
+    def enable(self, data, restore_roles,
+               existing=(PLACES_DN, BANK_DN, ORG_DN)):
         meta = [{'action': DISABLE_ACCOUNT, 'data': data}]
         entries = {ANNE_DN: {'registeredAddress': [json.dumps(meta).encode()]}}
         entries.update((dn, {}) for dn in existing)
@@ -450,6 +451,26 @@ class DisableEnableTest(AgentTestBase):
             self.assertFalse(self.add_pp.called)
             self.assertEqual(self.owner_additions(), [])
             self.assertEqual(restored['skipped_roles'], [])
+
+    def test_enable_user_renamed_org(self):
+        meta = [{'action': DISABLE_ACCOUNT, 'data': {
+            'email': 'a@x.eu', 'organisations': ['old_org', 'gone_org']}}]
+        renamed = [{'action': 'RENAMED_ORGANISATION',
+                    'data': {'old_name': 'old_org'}}]
+        base = ldap_entries({
+            ANNE_DN: {'registeredAddress': [json.dumps(meta).encode()]},
+            ORG_DN: {}})
+
+        def search_s(dn, scope, filterstr=None, attrlist=None):
+            if scope == ldap.SCOPE_ONELEVEL:
+                return [(ORG_DN, {'registeredAddress':
+                                  [json.dumps(renamed).encode()]})]
+            return base(dn, scope, filterstr, attrlist)
+        self.conn.search_s.side_effect = search_s
+        with patch.object(UsersDB, 'add_to_org') as add_org:
+            restored = self.db.enable_user('anne', restore_roles=True)
+        add_org.assert_called_once_with('dk_org', ['anne'])
+        self.assertEqual(restored['organisations'], ['dk_org'])
 
     def test_enable_user_role_add_fails(self):
         with patch.object(UsersDB, 'add_to_role', side_effect=ValueError):
@@ -554,6 +575,23 @@ class OrganisationsTest(AgentTestBase):
         self.assertIn(((ldap.MOD_DELETE, 'o', ['dk_org']),),
                       self.modifications(ANNE_DN))
 
+    def test_remove_from_org_user_without_org_attribute(self):
+        self.conn.search_s.side_effect = ldap_entries({
+            ANNE_DN: {}, ORG_DN: {'uniqueMember': [ANNE_DN.encode(),
+                                  ('uid=bob,' + USERS_DN).encode()]}})
+
+        def modify_s(dn, changes):
+            if dn == ANNE_DN and changes[0][1] == 'o':
+                raise ldap.NO_SUCH_ATTRIBUTE({'info': 'modify/delete: o: '
+                                                      'no such value'})
+            return (ldap.RES_MODIFY, [])
+        self.conn.modify_s.side_effect = modify_s
+        self.db.remove_from_org('dk_org', ['anne'])
+        self.assertIn(((ldap.MOD_DELETE, 'uniqueMember', [ANNE_DN]),),
+                      self.modifications(ORG_DN))
+        self.assertEqual(self.change_records(ANNE_DN)[0]['data'],
+                         {'organisation': 'dk_org'})
+
     def test_pending_members(self):
         self.conn.search_s.side_effect = ldap_entries({
             ANNE_DN: {}, ORG_DN: {'pendingUniqueMember': [ANNE_DN.encode()]}})
@@ -567,14 +605,32 @@ class OrganisationsTest(AgentTestBase):
         new_dn = 'cn=se_org,' + ORGS_DN
         self.conn.search_s.side_effect = lambda base, scope, **kw: (
             [(role_dn, {})] if scope == ldap.SCOPE_SUBTREE
-            else [(new_dn, {})])
+            else [(new_dn, {'uniqueMember': [ANNE_DN.encode()]})])
         self.db.rename_org('dk_org', 'se_org')
         self.conn.rename_s.assert_called_once_with(ORG_DN, 'cn=se_org')
         self.assertEqual(self.modifications(role_dn), [(
             (ldap.MOD_DELETE, 'uniqueMember', [ORG_DN]),
             (ldap.MOD_ADD, 'uniqueMember', [new_dn]))])
+        self.assertEqual(self.modifications(ANNE_DN), [
+            ((ldap.MOD_DELETE, 'o', ['dk_org']),),
+            ((ldap.MOD_ADD, 'o', ['se_org']),)])
         self.assertEqual(self.change_records(new_dn)[0]['data'],
                          {'old_name': 'dk_org'})
+
+    def test_rename_org_member_without_old_org_attribute(self):
+        new_dn = 'cn=se_org,' + ORGS_DN
+        self.conn.search_s.side_effect = lambda base, scope, **kw: (
+            [] if scope == ldap.SCOPE_SUBTREE
+            else [(new_dn, {'uniqueMember': [ANNE_DN.encode()]})])
+
+        def modify_s(dn, changes):
+            if dn == ANNE_DN and changes[0][0] == ldap.MOD_DELETE:
+                raise ldap.NO_SUCH_ATTRIBUTE({'info': 'no such value'})
+            return (ldap.RES_MODIFY, [])
+        self.conn.modify_s.side_effect = modify_s
+        self.db.rename_org('dk_org', 'se_org')
+        self.assertIn(((ldap.MOD_ADD, 'o', ['se_org']),),
+                      self.modifications(ANNE_DN))
 
     def test_org_exists(self):
         self.conn.search_s.side_effect = ldap_entries({ORG_DN: {}})
