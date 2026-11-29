@@ -1,4 +1,7 @@
-0.8 (unreleased)
+0.9 (unreleased)
+----------------
+
+0.8 (2026-11-29)
 ----------------
 * Restore renamed organisations when a disabled user is enabled [dumitval]
 * Update the organisation attribute of the members when an organisation is
