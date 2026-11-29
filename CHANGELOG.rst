@@ -1,4 +1,7 @@
-0.7 (unreleased)
+0.8 (unreleased)
+----------------
+
+0.7 (2026-11-29)
 ----------------
 * Fix editing a user failing when the user's organisation attribute does not
   list an organisation that has the user as member [dumitval]
