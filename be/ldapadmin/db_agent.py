@@ -1276,7 +1276,9 @@ class UsersDB(object):
             data = rec['data']
             membership_type = data.get('membership_type', {})
             for org in data['organisations']:
-                self.add_to_org(org, [user_id])
+                org = self._current_org_id(org)
+                if org:
+                    self.add_to_org(org, [user_id])
 
             for role in data['roles']:
                 try:
@@ -1294,6 +1296,39 @@ class UsersDB(object):
 
             for role in data['roles_owner']:
                 self._restore_role_owner(role, user_dn)
+
+    def _renamed_orgs(self):
+        """ old organisation id -> current id, from the rename records """
+        renamed = {}
+        result = self.conn.search_s(
+            self._org_dn_suffix, ldap.SCOPE_ONELEVEL,
+            filterstr='(objectClass=organizationGroup)',
+            attrlist=('registeredAddress',))
+        for dn, attr in result:
+            value = attr.get('registeredAddress')
+            if not value:
+                continue
+            try:
+                records = json.loads(value[0])
+            except ValueError:
+                continue
+            for rec in records:
+                if rec.get('action') == RENAMED_ORGANISATION:
+                    renamed[rec['data']['old_name']] = self._org_id(dn)
+        return renamed
+
+    def _current_org_id(self, org_id):
+        """ org_id, or the id it was renamed to; None if it is gone """
+        renamed = None
+        seen = set()
+        while org_id and org_id not in seen:
+            if self.org_exists(org_id):
+                return org_id
+            seen.add(org_id)
+            if renamed is None:
+                renamed = self._renamed_orgs()
+            org_id = renamed.get(org_id)
+        return None
 
     def _restore_role_owner(self, role_id, user_dn):
         """ Add user_dn as owner of role_id only, not of its sub-roles """
@@ -1570,6 +1605,20 @@ class UsersDB(object):
                    "from %r to %r" % (org_dn, new_org_dn))
             log.exception(msg)
             raise OrgRenameError(msg)
+
+        # members keep the organisation id in their `o` attribute
+        for user_id in self.members_in_org(new_org_id):
+            user_dn = self._user_dn(user_id)
+            try:
+                self.conn.modify_s(user_dn, (
+                    (ldap.MOD_DELETE, 'o', [org_id.encode(self._encoding)]),))
+            except ldap.NO_SUCH_ATTRIBUTE:
+                pass
+            try:
+                self.conn.modify_s(user_dn, (
+                    (ldap.MOD_ADD, 'o', [new_org_id.encode(self._encoding)]),))
+            except ldap.TYPE_OR_VALUE_EXISTS:
+                pass
 
         self.add_change_record(new_org_dn,
                                RENAMED_ORGANISATION,

@@ -1,5 +1,8 @@
 0.8 (unreleased)
 ----------------
+* Restore renamed organisations when a disabled user is enabled [dumitval]
+* Update the organisation attribute of the members when an organisation is
+  renamed [dumitval]
 
 0.7 (2026-11-29)
 ----------------
