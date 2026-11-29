@@ -1524,10 +1524,15 @@ class UsersDB(object):
 
         for user_id, user_dn in users:
             # also remove the org from the user's `o` property
-            result = self.conn.modify_s(
-                user_dn,
-                ((ldap.MOD_DELETE, 'o', [org_id.encode(self._encoding)]),))
-            assert result[:2] == (ldap.RES_MODIFY, [])
+            try:
+                result = self.conn.modify_s(
+                    user_dn,
+                    ((ldap.MOD_DELETE, 'o',
+                      [org_id.encode(self._encoding)]),))
+                assert result[:2] == (ldap.RES_MODIFY, [])
+            except ldap.NO_SUCH_ATTRIBUTE as e:
+                if 'no such value' not in e[0]['info']:
+                    raise
             self.add_change_record(user_dn, REMOVED_FROM_ORG, {
                 'organisation': org_id,
             })
