@@ -1,5 +1,6 @@
 0.9 (unreleased)
 ----------------
+* Fix the user page failing for a user that does not exist [dumitval]
 
 0.8 (2026-11-29)
 ----------------
