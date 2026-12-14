@@ -20,6 +20,7 @@ from zExceptions import NotFound
 from ldap import CONSTRAINT_VIOLATION, NO_SUCH_OBJECT, SCOPE_BASE
 from be.ldapadmin.constants import NETWORK_NAME, MAIL_ADDRESS_FROM
 from be.ldapadmin import ldap_config
+from be.ldapadmin.db_agent import UserNotFound
 from be.ldapadmin.logic_common import _is_authenticated, logged_in_user
 from be.ldapadmin.logic_common import load_template, split_to_list
 from be.ldapadmin.ui_common import TemplateRenderer, CommonTemplateLogic
@@ -125,7 +126,10 @@ class UserDetails(SimpleItem):
             if isinstance(desc, bytes):
                 desc = desc.decode('utf8')
             roles.append((role_id, desc))
-        user = agent.user_info(uid)
+        try:
+            user = agent.user_info(uid)
+        except UserNotFound:
+            raise NotFound("User '%s' does not exist" % uid)
         user['email'] = split_to_list(user['email'])
         user['jpegPhoto'] = agent.get_profile_picture(uid)
         user['certificate'] = agent.get_certificate(uid)

@@ -103,6 +103,19 @@ class UserDetailsTest(unittest.TestCase):
         self.assertIn('places-bank', page.text_content())
         self.assertIn('places-shiny', page.text_content())
 
+    @patch('be.ldapadmin.userdetails._is_authenticated', Mock(return_value=False))
+    def test_missing_user_not_found(self):
+        from zExceptions import NotFound
+        from be.ldapadmin.db_agent import UserNotFound
+        ui = StubbedUserDetails()
+        agent = Mock()
+        ui._get_ldap_agent = Mock(return_value=agent)
+        agent.member_roles_info.return_value = []
+        agent.user_info.side_effect = UserNotFound("User 'x/' does not exist")
+        request = mock_request({'uid': 'x/'})
+        ui.REQUEST = request
+        self.assertRaises(NotFound, ui.index_html, request)
+
 
 class BreadcrumbsTest(unittest.TestCase):
 

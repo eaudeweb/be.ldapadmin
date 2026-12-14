@@ -1,5 +1,6 @@
 1.8 (unreleased)
 ----------------
+* Fix the user page failing for a user that does not exist [dumitval]
 * Restore renamed organisations when a disabled user is enabled [dumitval]
 * Update the organisation attribute of the members when an organisation is
   renamed [dumitval]
