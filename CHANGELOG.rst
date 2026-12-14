@@ -1,4 +1,7 @@
-0.9 (unreleased)
+0.10 (unreleased)
+-----------------
+
+0.9 (2026-12-14)
 ----------------
 * Fix the user page failing for a user that does not exist [dumitval]
 
